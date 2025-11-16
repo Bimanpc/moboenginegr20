@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AI LLM PC MOBO Info</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #0f1115; --fg: #e6e6e6; --muted: #9aa0a6; --accent: #4cc9f0; --ok: #2ea043; --warn: #e3b341; --bad: #d73a49;
+    --card: #161a22; --border: #2a2f3a;
+  }
+  body { margin:0; font-family: Segoe UI, system-ui, -apple-system, "Helvetica Neue", Arial; background: var(--bg); color: var(--fg); }
+  header { padding:16px 20px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:12px; }
+  header h1 { font-size:18px; margin:0; }
+  header .badge { font-size:12px; padding:2px 8px; border-radius:999px; border:1px solid var(--border); color:var(--muted); }
+  main { display:grid; grid-template-columns: 1fr 420px; gap:14px; padding:14px; }
+  .card { background: var(--card); border:1px solid var(--border); border-radius:10px; padding:12px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  button, select, input[type="text"], input[type="password"] {
+    background:#0d1117; color:var(--fg); border:1px solid var(--border); border-radius:8px; padding:8px 10px; font-size:14px;
+  }
+  button { cursor:pointer; }
+  button.primary { background:#0b2533; border-color:#134b63; color:#b6e8ff; }
+  button.danger { border-color:#7c2b33; background:#2b0d11; color:#ffb7c0; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:8px; }
+  .kv { display:grid; grid-template-columns: 180px 1fr; gap:8px; }
+  .kv .k { color:var(--muted); }
+  pre { white-space:pre-wrap; word-wrap:break-word; background:#0d1117; border:1px solid var(--border); border-radius:8px; padding:10px; }
+  .small { font-size:12px; color:var(--muted); }
+  .pill { display:inline-block; padding:2px 8px; border:1px solid var(--border); border-radius:999px; margin-right:6px; font-size:12px; color:var(--muted); }
+  .loader { display:none; }
+  .loader.show { display:inline-block; margin-left:8px; color:var(--muted); }
+  .section-title { font-weight:600; margin:6px 0 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI LLM PC MOBO Info</h1>
+  <span class="badge">Admin-safe</span>
+  <span class="badge">Local-only</span>
+  <span class="badge">LLM optional</span>
+  <span class="loader" id="loader">Loading…</span>
+</header>
+
+<main>
+  <section class="card">
+    <div class="row" style="justify-content:space-between; align-items:center;">
+      <div class="row">
+        <button class="primary" id="btnFetch">Fetch via Backend</button>
+        <button id="btnActiveX">HTA/ActiveX Fallback</button>
+        <button class="danger" id="btnClear">Clear</button>
+      </div>
+      <div class="row">
+        <label class="small">Backend URL</label>
+        <input type="text" id="backendUrl" value="http://localhost:8787" style="width:280px;" />
+      </div>
+    </div>
+
+    <div class="grid" style="margin-top:10px;">
+      <div class="card">
+        <div class="section-title">Motherboard (Win32_BaseBoard)</div>
+        <div class="kv" id="kvBaseBoard"></div>
+      </div>
+      <div class="card">
+        <div class="section-title">BIOS (Win32_BIOS)</div>
+        <div class="kv" id="kvBIOS"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Computer system (Win32_ComputerSystem)</div>
+        <div class="kv" id="kvCS"></div>
+      </div>
+      <div class="card">
+        <div class="section-title">Processor (Win32_Processor)</div>
+        <div class="kv" id="kvCPU"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Memory modules (Win32_PhysicalMemory)</div>
+        <div id="memList"></div>
+      </div>
+      <div class="card">
+        <div class="section-title">Storage (Win32_DiskDrive)</div>
+        <div id="diskList"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">SMBIOS raw</div>
+        <pre id="smbiosRaw" class="small"></pre>
+      </div>
+      <div class="card">
+        <div class="section-title">Slots and devices (PnP/PCI summary)</div>
+        <div id="slotList"></div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="card">
+    <div class="section-title">LLM summary</div>
+    <div class="row" style="gap:6px; margin-bottom:8px;">
+      <select id="llmProvider">
+        <option value="openai">OpenAI-compatible</option>
+        <option value="azure">Azure OpenAI</option>
+        <option value="ollama">Ollama (local)</option>
+        <option value="custom">Custom</option>
+      </select>
+      <input type="text" id="llmBaseUrl" placeholder="Base URL (e.g., http://localhost:11434)" />
+      <input type="text" id="llmModel" placeholder="Model (e.g., gpt-4o-mini or llama3)" />
+      <input type="password" id="llmKey" placeholder="API Key (if needed)" />
+      <button id="btnLLM">Summarize hardware</button>
+    </div>
+    <pre id="llmOut"></pre>
+    <div class="small">
+      <span class="pill">No cloud required</span>
+      <span class="pill">Strips serials by default</span>
+      <span class="pill">Prompt-safe</span>
+    </div>
+
+    <div class="section-title" style="margin-top:14px;">JSON export</div>
+    <div class="row">
+      <button id="btnExport">Export JSON</button>
+      <button id="btnCopy">Copy to clipboard</button>
+    </div>
+    <pre id="jsonOut" class="small"></pre>
+  </aside>
+</main>
+
+<script>
+/* ---------- State ---------- */
+const state = {
+  hw: {
+    baseBoard: null,
+    bios: null,
+    cs: null,
+    cpu: null,
+    mem: [],
+    disks: [],
+    slots: [],
+    smbiosRaw: ""
+  }
+};
+const $ = (id) => document.getElementById(id);
+const showLoader = (on) => { $("loader").className = on ? "loader show" : "loader"; };
+
+/* ---------- UI helpers ---------- */
+function kvRender(containerId, obj) {
+  const el = $(containerId);
+  el.innerHTML = "";
+  if (!obj) return;
+  Object.entries(obj).forEach(([k,v]) => {
+    const row = document.createElement("div");
+    row.className = "kv";
+    const kEl = document.createElement("div");
+    kEl.className = "k";
+    kEl.textContent = k;
+    const vEl = document.createElement("div");
+    vEl.textContent = (v === null || v === undefined || v === "") ? "—" : String(v);
+    row.appendChild(kEl); row.appendChild(vEl);
+    el.appendChild(row);
+  });
+}
+function listRender(containerId, items, keyOrder) {
+  const el = $(containerId);
+  el.innerHTML = "";
+  items.forEach((obj, idx) => {
+    const card = document.createElement("div");
+    card.className = "card";
+    const title = document.createElement("div");
+    title.className = "section-title";
+    title.textContent = (obj.BankLabel || obj.Name || obj.Caption || ("Item " + (idx+1)));
+    card.appendChild(title);
+    keyOrder.forEach(k => {
+      const row = document.createElement("div");
+      row.className = "kv";
+      const kEl = document.createElement("div"); kEl.className = "k"; kEl.textContent = k;
+      const vEl = document.createElement("div"); vEl.textContent = (obj[k] ?? "—");
+      row.appendChild(kEl); row.appendChild(vEl); card.appendChild(row);
+    });
+    el.appendChild(card);
+  });
+}
+
+/* ---------- Sanitization ---------- */
+function redact(obj, keys = ["SerialNumber","UUID","SMBIOSBIOSVersion","BIOSVersion"]) {
+  if (!obj) return obj;
+  const r = JSON.parse(JSON.stringify(obj));
+  keys.forEach(k => { if (k in r) r[k] = "[redacted]"; });
+  return r;
+}
+function deepRedact(arr, keys) {
+  return arr.map(x => redact(x, keys));
+}
+
+/* ---------- Backend fetch path ---------- */
+async function fetchJSON(url, opts={}) {
+  const res = await fetch(url, { ...opts, headers: { "Content-Type": "application/json", ...(opts.headers||{}) }});
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return await res.json();
+}
+async function fetchViaBackend() {
+  const base = $("backendUrl").value.trim().replace(/\/+$/,"");
+  showLoader(true);
+  try {
+    const bb = await fetchJSON(base + "/api/baseboard");
+    const bios = await fetchJSON(base + "/api/bios");
+    const cs = await fetchJSON(base + "/api/computersystem");
+    const cpu = await fetchJSON(base + "/api/cpu");
+    const mem = await fetchJSON(base + "/api/memory");
+    const disks = await fetchJSON(base + "/api/disks");
+    const slots = await fetchJSON(base + "/api/slots");
+    const smbios = await fetchJSON(base + "/api/smbios");
+
+    state.hw.baseBoard = bb;
+    state.hw.bios = bios;
+    state.hw.cs = cs;
+    state.hw.cpu = cpu;
+    state.hw.mem = Array.isArray(mem) ? mem : [];
+    state.hw.disks = Array.isArray(disks) ? disks : [];
+    state.hw.slots = Array.isArray(slots) ? slots : [];
+    state.hw.smbiosRaw = smbios?.Raw ?? "";
+
+    renderAll();
+  } catch (e) {
+    alert("Backend fetch failed: " + e.message);
+  } finally {
+    showLoader(false);
+  }
+}
+
+/* ---------- HTA/IE ActiveX fallback ---------- */
+function isActiveXAvailable() {
+  try { new ActiveXObject("WScript.Shell"); return true; } catch { return false; }
+}
+function wmiQuery(wql) {
+  try {
+    const locator = new ActiveXObject("WbemScripting.SWbemLocator");
+    const svc = locator.ConnectServer(".", "root\\cimv2");
+    const results = svc.ExecQuery(wql);
+    const e = new Enumerator(results);
+    const out = [];
+    for (; !e.atEnd(); e.moveNext()) {
+      const o = e.item();
+      const obj = {};
+      const props = new Enumerator(o.Properties_);
+      for (; !props.atEnd(); props.moveNext()) {
+        const p = props.item();
+        obj[p.Name] = p.Value;
+      }
+      out.push(obj);
+    }
+    return out;
+  } catch (err) {
+    alert("WMI ActiveX error: " + err.message);
+    return [];
+  }
+}
+function runActiveX() {
+  if (!isActiveXAvailable()) {
+    alert("ActiveX/WMI not available. Run as .hta or enable IE mode.");
+    return;
+  }
+  showLoader(true);
+  setTimeout(() => {
+    try {
+      const bb = wmiQuery("SELECT * FROM Win32_BaseBoard")[0] || null;
+      const bios = wmiQuery("SELECT * FROM Win32_BIOS")[0] || null;
+      const cs = wmiQuery("SELECT * FROM Win32_ComputerSystem")[0] || null;
+      const cpu = wmiQuery("SELECT * FROM Win32_Processor")[0] || null;
+      const mem = wmiQuery("SELECT * FROM Win32_PhysicalMemory");
+      const disks = wmiQuery("SELECT * FROM Win32_DiskDrive");
+      const pnp = wmiQuery("SELECT * FROM Win32_PnPEntity");
+
+      state.hw.baseBoard = bb;
+      state.hw.bios = bios;
+      state.hw.cs = cs;
+      state.hw.cpu = cpu;
+      state.hw.mem = mem;
+      state.hw.disks = disks;
+      state.hw.slots = pnp.map(x => ({ Name: x.Name, PNPDeviceID: x.PNPDeviceID, Manufacturer: x.Manufacturer || "", Status: x.Status || "" }));
+      state.hw.smbiosRaw = "[SMBIOS raw not available via basic ActiveX path]";
+      renderAll();
+    } finally {
+      showLoader(false);
+    }
+  }, 10);
+}
+
+/* ---------- LLM integration ---------- */
+async function llmSummarize() {
+  const provider = $("llmProvider").value;
+  const baseUrl = $("llmBaseUrl").value.trim();
+  const model = $("llmModel").value.trim();
+  const key = $("llmKey").value.trim();
+
+  const hw = {
+    baseBoard: redact(state.hw.baseBoard),
+    bios: redact(state.hw.bios),
+    cs: redact(state.hw.cs),
+    cpu: redact(state.hw.cpu),
+    mem: deepRedact(state.hw.mem, ["SerialNumber","PartNumber"]),
+    disks: deepRedact(state.hw.disks, ["SerialNumber"]),
+    slots: state.hw.slots,
+    smbiosRaw: "" // avoid dumping raw smbios into LLM by default
+  };
+  const prompt = `You are a hardware expert. Summarize this PC's motherboard and related components for inventory and upgrade planning. Extract: board vendor/model, chipset hints, BIOS version/date, CPU model/sockets, max memory potential if hinted, RAM configuration (size/speed/form factor), storage bus types (NVMe/SATA), notable PCI/PnP devices, and any constraints (e.g., ECC, SFF). Be concise and actionable.\n\nJSON:\n` + JSON.stringify(hw, null, 2);
+
+  let url = "", body = {}, headers = {};
+  if (provider === "openai") {
+    url = (baseUrl || "https://api.openai.com/v1/chat/completions");
+    body = { model: model || "gpt-4o-mini", messages: [{ role:"user", content: prompt }], temperature: 0.2 };
+    headers = { "Authorization": key ? ("Bearer " + key) : undefined };
+  } else if (provider === "azure") {
+    // Example: https://{resource}.openai.azure.com/openai/deployments/{model}/chat/completions?api-version=2024-06-01
+    url = baseUrl;
+    body = { messages: [{ role:"user", content: prompt }], temperature: 0.2 };
+    headers = { "api-key": key };
+  } else if (provider === "ollama") {
+    url = (baseUrl || "http://localhost:11434") + "/api/chat";
+    body = { model: model || "llama3", messages: [{ role:"user", content: prompt }] };
+  } else {
+    url = baseUrl;
+    body = { model, messages: [{ role:"user", content: prompt }] };
+    headers = key ? { "Authorization": "Bearer " + key } : {};
+  }
+
+  $("llmOut").textContent = "Requesting summary…";
+  try {
+    const res = await fetch(url, { method:"POST", headers: { "Content-Type":"application/json", ...(headers||{}) }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    let text = "";
+    if (data?.choices?.[0]?.message?.content) text = data.choices[0].message.content;
+    else if (data?.message) text = data.message;
+    else if (data?.content) text = data.content;
+    else text = JSON.stringify(data, null, 2);
+    $("llmOut").textContent = text;
+  } catch (err) {
+    $("llmOut").textContent = "LLM error: " + err.message;
+  }
+}
+
+/* ---------- Rendering ---------- */
+function renderAll() {
+  kvRender("kvBaseBoard", state.hw.baseBoard);
+  kvRender("kvBIOS", state.hw.bios);
+  kvRender("kvCS", state.hw.cs);
+  kvRender("kvCPU", state.hw.cpu);
+  listRender("memList", state.hw.mem, ["Capacity","Speed","ConfiguredClockSpeed","Manufacturer","PartNumber","BankLabel","DeviceLocator","FormFactor"]);
+  listRender("diskList", state.hw.disks, ["Model","InterfaceType","Size","SerialNumber"]);
+  listRender("slotList", state.hw.slots, ["Name","Manufacturer","PNPDeviceID","Status"]);
+  $("smbiosRaw").textContent = state.hw.smbiosRaw || "";
+  const out = {
+    ...state.hw,
+    baseBoard: redact(state.hw.baseBoard),
+    bios: redact(state.hw.bios),
+    cs: redact(state.hw.cs),
+    cpu: redact(state.hw.cpu),
+    mem: deepRedact(state.hw.mem, ["SerialNumber","PartNumber"]),
+    disks: deepRedact(state.hw.disks, ["SerialNumber"])
+  };
+  $("jsonOut").textContent = JSON.stringify(out, null, 2);
+}
+
+/* ---------- Export / clipboard ---------- */
+function downloadText(filename, text) {
+  const blob = new Blob([text], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 500);
+}
+
+/* ---------- Events ---------- */
+$("btnFetch").onclick = fetchViaBackend;
+$("btnActiveX").onclick = runActiveX;
+$("btnLLM").onclick = llmSummarize;
+$("btnExport").onclick = () => downloadText("pc_mobo_info.json", $("jsonOut").textContent || "{}");
+$("btnCopy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("jsonOut").textContent || "");
+  } catch { alert("Clipboard write failed."); }
+};
+$("btnClear").onclick = () => {
+  state.hw = { baseBoard:null, bios:null, cs:null, cpu:null, mem:[], disks:[], slots:[], smbiosRaw:"" };
+  renderAll();
+};
+</script>
+</body>
+</html>
